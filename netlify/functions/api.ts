@@ -11,10 +11,6 @@ import {
   validateIncomingMessages,
 } from '../../server/gemini.ts';
 
-export const config = {
-  path: '/api/*',
-};
-
 function buildCorsHeaders(req: Request): Record<string, string> {
   const origin = req.headers.get('origin');
   const allowedOrigins = getAllowedOrigins();
