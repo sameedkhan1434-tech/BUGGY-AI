@@ -307,8 +307,8 @@ export interface StreamGeminiChatOptions {
 
 class FirstTokenTimeoutError extends Error {
   constructor() {
-    super('503 UNAVAILABLE: Model timed out before first token.');
-    this.name = 'FirstTokenTimeoutError';
+    super('Request timed out before receiving the first token from Gemini.');
+    this.name = 'TimeoutError';
   }
 }
 
@@ -365,7 +365,8 @@ export async function streamGeminiChat({
     const activeModel = candidateModels[modelIndex];
     const hasFallback = modelIndex < candidateModels.length - 1;
     const maxAttempts = hasFallback ? 1 : 2;
-    const firstTokenBudgetMs = hasFallback ? 7_000 : 14_000;
+    const firstTokenBudgetMs = hasFallback ? 6_500 : 10_000;
+    const deadlineMs = Date.now() + firstTokenBudgetMs;
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (isCancelled()) {
@@ -373,7 +374,6 @@ export async function streamGeminiChat({
       }
 
       const attemptAbort = new AbortController();
-      const deadlineMs = Date.now() + firstTokenBudgetMs;
       let iterator: AsyncIterator<{ text?: string }> | null = null;
 
       try {

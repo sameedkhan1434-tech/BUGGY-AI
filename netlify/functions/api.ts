@@ -1,7 +1,6 @@
 import type { Content } from '@google/genai';
 import {
   ALLOWED_MODEL_IDS,
-  DEFAULT_MODEL_ID,
   FALLBACK_MODEL_ID,
   buildGeminiContents,
   classifyGeminiError,
@@ -80,7 +79,7 @@ async function handleChat(req: Request): Promise<Response> {
   const requestedModel =
     typeof body.model === 'string' && ALLOWED_MODEL_IDS.has(body.model)
       ? body.model
-      : DEFAULT_MODEL_ID;
+      : FALLBACK_MODEL_ID;
 
   const validatedMessages = validateIncomingMessages(body.messages);
 
@@ -235,7 +234,10 @@ export default async function handler(req: Request): Promise<Response> {
   const routePath = rawPath.replace(/^\/\.netlify\/functions\/api/, '/api');
 
   if (routePath === '/api/health' && req.method === 'GET') {
-    return jsonResponse(req, getHealthPayload());
+    return jsonResponse(req, {
+      ...getHealthPayload(),
+      defaultModel: FALLBACK_MODEL_ID,
+    });
   }
 
   if (routePath === '/api/chat' && req.method === 'POST') {

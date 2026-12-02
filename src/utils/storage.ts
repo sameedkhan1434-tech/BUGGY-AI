@@ -53,7 +53,7 @@ export function loadSelectedModel(): ModelId {
   } catch {
     // Ignore storage errors
   }
-  return 'gemini-4-hydrogen';
+  return 'gemini-3.1-flash-lite';
 }
 
 export function saveSelectedModel(model: ModelId): void {

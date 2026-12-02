@@ -68,7 +68,7 @@ const STATIC_HOST_HEALTH: HealthStatus = {
   ok: false,
   aiConfigured: false,
   provider: 'GitHub Pages Static Demo',
-  defaultModel: 'gemini-4-hydrogen',
+  defaultModel: 'gemini-3.1-flash-lite',
   models: FALLBACK_MODELS,
   freeTierLimits: 'GitHub Pages serves static assets only — running local Demo Mode in your browser.',
 };
@@ -127,7 +127,7 @@ export default function App() {
         ok: false,
         aiConfigured: false,
         provider: 'Unavailable',
-        defaultModel: 'gemini-4-hydrogen',
+        defaultModel: 'gemini-3.1-flash-lite',
         models: FALLBACK_MODELS,
         freeTierLimits: API_BASE
           ? 'Configured AI backend is currently unreachable or waking up.'

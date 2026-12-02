@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import type { Content } from '@google/genai';
 import {
   ALLOWED_MODEL_IDS,
-  DEFAULT_MODEL_ID,
   FALLBACK_MODEL_ID,
   buildGeminiContents,
   classifyGeminiError,
@@ -48,7 +47,10 @@ app.use('/api', (req: Request, res: Response, next) => {
 
 // Health & capabilities endpoint
 app.get('/api/health', (_req: Request, res: Response) => {
-  res.json(getHealthPayload());
+  res.json({
+    ...getHealthPayload(),
+    defaultModel: FALLBACK_MODEL_ID,
+  });
 });
 
 // Streaming chat endpoint using Server-Sent Events (SSE)
@@ -79,7 +81,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   const requestedModel =
     typeof body.model === 'string' && ALLOWED_MODEL_IDS.has(body.model)
       ? body.model
-      : DEFAULT_MODEL_ID;
+      : FALLBACK_MODEL_ID;
 
   const validatedMessages = validateIncomingMessages(body.messages);
 
