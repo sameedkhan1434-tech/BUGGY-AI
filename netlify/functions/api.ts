@@ -1,13 +1,15 @@
 import type { Content } from '@google/genai';
 import {
   ALLOWED_MODEL_IDS,
-  SYSTEM_INSTRUCTION,
+  DEFAULT_MODEL_ID,
+  FALLBACK_MODEL_ID,
   buildGeminiContents,
   classifyGeminiError,
   createGeminiClient,
   getAllowedOrigins,
   getConfiguredApiKey,
   getHealthPayload,
+  streamGeminiChat,
   validateIncomingMessages,
 } from '../../server/gemini.ts';
 
@@ -78,7 +80,7 @@ async function handleChat(req: Request): Promise<Response> {
   const requestedModel =
     typeof body.model === 'string' && ALLOWED_MODEL_IDS.has(body.model)
       ? body.model
-      : 'gemini-4-hydrogen';
+      : DEFAULT_MODEL_ID;
 
   const validatedMessages = validateIncomingMessages(body.messages);
 
@@ -109,62 +111,39 @@ async function handleChat(req: Request): Promise<Response> {
   }
 
   const encoder = new TextEncoder();
-  let clientClosed = req.signal.aborted;
-  const onAbort = () => {
-    clientClosed = true;
-  };
-  req.signal.addEventListener('abort', onAbort, { once: true });
+  let clientClosed = false;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const sendEvent = (payload: Record<string, unknown>) => {
-        if (!clientClosed) {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+      const enqueueRaw = (raw: string) => {
+        if (clientClosed) return;
+        try {
+          controller.enqueue(encoder.encode(raw));
+        } catch {
+          clientClosed = true;
         }
       };
 
+      const sendEvent = (payload: Record<string, unknown>) => {
+        enqueueRaw(`data: ${JSON.stringify(payload)}\n\n`);
+      };
+
+      // Flush an immediate SSE comment so Netlify Edge opens the stream right away
+      // instead of buffering headers until Gemini's first token (which causes 0-byte timeouts).
+      enqueueRaw(': stream-open\n\n');
+
+      const keepAliveTimer = setInterval(() => {
+        enqueueRaw(': keepalive\n\n');
+      }, 4000);
+
       try {
-        const ai = createGeminiClient(apiKey);
-        let hasSentDelta = false;
-        let lastErr: unknown = null;
-
-        for (let attempt = 0; attempt < 2; attempt++) {
-          if (clientClosed) break;
-          try {
-            const geminiStream = await ai.models.generateContentStream({
-              model: requestedModel,
-              contents,
-              config: {
-                systemInstruction: SYSTEM_INSTRUCTION,
-              },
-            });
-
-            for await (const chunk of geminiStream) {
-              if (clientClosed) {
-                break;
-              }
-              const text = chunk.text;
-              if (text) {
-                hasSentDelta = true;
-                sendEvent({ type: 'delta', text });
-              }
-            }
-            lastErr = null;
-            break;
-          } catch (attemptErr) {
-            lastErr = attemptErr;
-            const info = classifyGeminiError(attemptErr);
-            if (attempt === 0 && !hasSentDelta && !clientClosed && info.code === 'MODEL_BUSY') {
-              await new Promise((r) => setTimeout(r, 700));
-              continue;
-            }
-            throw attemptErr;
-          }
-        }
-
-        if (lastErr) {
-          throw lastErr;
-        }
+        await streamGeminiChat({
+          apiKey,
+          requestedModel,
+          contents,
+          isCancelled: () => clientClosed,
+          onDelta: (text) => sendEvent({ type: 'delta', text }),
+        });
 
         if (!clientClosed) {
           sendEvent({ type: 'done' });
@@ -178,15 +157,16 @@ async function handleChat(req: Request): Promise<Response> {
           message: classified.message,
         });
       } finally {
-        req.signal.removeEventListener('abort', onAbort);
-        if (!clientClosed) {
+        clearInterval(keepAliveTimer);
+        try {
           controller.close();
+        } catch {
+          // Stream already closed or cancelled
         }
       }
     },
     cancel() {
       clientClosed = true;
-      req.signal.removeEventListener('abort', onAbort);
     },
   });
 
@@ -228,8 +208,11 @@ async function handleTitle(req: Request): Promise<Response> {
   try {
     const ai = createGeminiClient(apiKey);
     const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
+      model: FALLBACK_MODEL_ID,
       contents: `Create a concise 3 to 5 word title (no quotes, no trailing punctuation) summarizing this user request:\n\n${prompt}`,
+      config: {
+        abortSignal: AbortSignal.timeout(8_000),
+      },
     });
     const generated = response.text?.replace(/^["'`]+|["'`]+$/g, '').trim();
     return jsonResponse(req, {

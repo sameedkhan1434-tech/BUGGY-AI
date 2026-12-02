@@ -1,5 +1,8 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { Content, Part } from '@google/genai';
+
+export const DEFAULT_MODEL_ID = 'gemini-4-hydrogen';
+export const FALLBACK_MODEL_ID = 'gemini-3.1-flash-lite';
 
 export const ALLOWED_MODELS = [
   {
@@ -87,11 +90,15 @@ export function classifyGeminiError(err: unknown): {
   message: string;
 } {
   const rawMessage = err instanceof Error ? err.message : String(err);
+  const errorName = err instanceof Error ? err.name : '';
   let extractedMessage = rawMessage;
+  const errObj = err as { status?: unknown; statusCode?: unknown } | null | undefined;
   let extractedStatus: number | undefined =
-    typeof (err as { status?: unknown })?.status === 'number'
-      ? (err as { status: number }).status
-      : undefined;
+    typeof errObj?.status === 'number'
+      ? errObj.status
+      : typeof errObj?.statusCode === 'number'
+        ? errObj.statusCode
+        : undefined;
 
   // Unwrap up to 2 levels of nested JSON error strings from SDK ApiError
   for (let depth = 0; depth < 2; depth++) {
@@ -114,7 +121,24 @@ export function classifyGeminiError(err: unknown): {
     }
   }
 
-  const lower = `${rawMessage} ${extractedMessage}`.toLowerCase();
+  const lower = `${errorName} ${rawMessage} ${extractedMessage}`.toLowerCase();
+
+  if (
+    errorName === 'AbortError' ||
+    errorName === 'TimeoutError' ||
+    errorName === 'RequestTimeoutError' ||
+    errorName === 'APIConnectionTimeoutError' ||
+    lower.includes('timed out') ||
+    lower.includes('timeout') ||
+    lower.includes('aborted')
+  ) {
+    return {
+      status: 504,
+      code: 'AI_TIMEOUT',
+      message:
+        'The AI provider took too long to respond. Please retry in a few seconds, or switch to Buggy Lite.',
+    };
+  }
 
   if (
     extractedStatus === 429 ||
@@ -174,6 +198,15 @@ export function classifyGeminiError(err: unknown): {
       status: 400,
       code: 'INVALID_REQUEST',
       message: `The AI provider could not process this request: ${extractedMessage}`,
+    };
+  }
+
+  if (lower.includes('empty_gemini_response')) {
+    return {
+      status: 502,
+      code: 'EMPTY_RESPONSE',
+      message:
+        'The AI model completed without returning any text. Please retry or switch to Buggy Lite.',
     };
   }
 
@@ -257,9 +290,165 @@ export function getHealthPayload() {
     ok: true,
     aiConfigured: Boolean(apiKey),
     provider: 'Google Gemini API (Free Tier)',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: DEFAULT_MODEL_ID,
     models: ALLOWED_MODELS,
     freeTierLimits:
       'Runs on Gemini free tier without billing or credit cards. Requests are subject to per-minute and daily rate limits.',
   };
+}
+
+export interface StreamGeminiChatOptions {
+  apiKey: string;
+  requestedModel: string;
+  contents: Content[];
+  isCancelled: () => boolean;
+  onDelta: (text: string) => void;
+}
+
+class FirstTokenTimeoutError extends Error {
+  constructor() {
+    super('503 UNAVAILABLE: Model timed out before first token.');
+    this.name = 'FirstTokenTimeoutError';
+  }
+}
+
+async function raceWithDeadline<T>(
+  promise: Promise<T>,
+  deadlineMs: number,
+  abortController: AbortController,
+): Promise<T> {
+  const remaining = deadlineMs - Date.now();
+  if (remaining <= 0) {
+    abortController.abort();
+    throw new FirstTokenTimeoutError();
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          abortController.abort();
+          reject(new FirstTokenTimeoutError());
+        }, remaining);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+export async function streamGeminiChat({
+  apiKey,
+  requestedModel,
+  contents,
+  isCancelled,
+  onDelta,
+}: StreamGeminiChatOptions): Promise<{ modelUsed: string; hasSentDelta: boolean }> {
+  const ai = createGeminiClient(apiKey);
+  const candidateModels =
+    requestedModel === DEFAULT_MODEL_ID
+      ? [DEFAULT_MODEL_ID, FALLBACK_MODEL_ID]
+      : [requestedModel];
+
+  let hasSentDelta = false;
+  let lastError: unknown = null;
+
+  for (let modelIndex = 0; modelIndex < candidateModels.length; modelIndex++) {
+    if (isCancelled()) {
+      return { modelUsed: candidateModels[modelIndex], hasSentDelta };
+    }
+
+    const activeModel = candidateModels[modelIndex];
+    const hasFallback = modelIndex < candidateModels.length - 1;
+    const maxAttempts = hasFallback ? 1 : 2;
+    const firstTokenBudgetMs = hasFallback ? 7_000 : 14_000;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (isCancelled()) {
+        return { modelUsed: activeModel, hasSentDelta };
+      }
+
+      const attemptAbort = new AbortController();
+      const deadlineMs = Date.now() + firstTokenBudgetMs;
+      let iterator: AsyncIterator<{ text?: string }> | null = null;
+
+      try {
+        const stream = await raceWithDeadline(
+          ai.models.generateContentStream({
+            model: activeModel,
+            contents,
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION,
+              abortSignal: attemptAbort.signal,
+              ...(activeModel === DEFAULT_MODEL_ID
+                ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+                : {}),
+            },
+          }),
+          deadlineMs,
+          attemptAbort,
+        );
+
+        iterator = stream[Symbol.asyncIterator]();
+
+        while (true) {
+          if (isCancelled()) {
+            void iterator.return?.().catch(() => {});
+            return { modelUsed: activeModel, hasSentDelta };
+          }
+
+          const step = hasSentDelta
+            ? await iterator.next()
+            : await raceWithDeadline(iterator.next(), deadlineMs, attemptAbort);
+
+          if (step.done) break;
+
+          const text = step.value?.text;
+          if (text) {
+            hasSentDelta = true;
+            onDelta(text);
+          }
+        }
+
+        if (!hasSentDelta) {
+          throw new Error('EMPTY_GEMINI_RESPONSE: Model completed without returning text.');
+        }
+
+        return { modelUsed: activeModel, hasSentDelta };
+      } catch (err) {
+        void iterator?.return?.().catch(() => {});
+        lastError = err;
+
+        if (hasSentDelta || isCancelled()) {
+          throw lastError;
+        }
+
+        const classified = classifyGeminiError(lastError);
+        const isTransient =
+          classified.code === 'MODEL_BUSY' ||
+          classified.code === 'AI_TIMEOUT' ||
+          classified.code === 'EMPTY_RESPONSE';
+
+        if (attempt + 1 < maxAttempts && isTransient) {
+          await new Promise((r) => setTimeout(r, 500));
+          continue;
+        }
+
+        if (hasFallback && (isTransient || classified.code === 'RATE_LIMITED')) {
+          console.warn(
+            `[/api/chat] ${activeModel} failed (${classified.code}); falling back to ${candidateModels[modelIndex + 1]}`,
+          );
+          break;
+        }
+
+        throw lastError;
+      }
+    }
+  }
+
+  throw lastError ?? new Error('Unable to generate a response from Gemini.');
 }

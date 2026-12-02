@@ -378,6 +378,28 @@ export default function App() {
           return;
         }
 
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (contentType && !contentType.includes('text/event-stream')) {
+          let nonStreamError =
+            'The server returned an unexpected non-streaming response. Please verify the API deployment and retry.';
+          if (contentType.includes('application/json')) {
+            try {
+              const jsonBody = (await response.json()) as { error?: string; message?: string };
+              if (jsonBody?.error || jsonBody?.message) {
+                nonStreamError = jsonBody.error || jsonBody.message!;
+              }
+            } catch {
+              // Keep fallback message
+            }
+          }
+          updateAssistantMessage(convId, assistantId, (m) => ({
+            ...m,
+            content: nonStreamError,
+            isError: true,
+          }));
+          return;
+        }
+
         if (!response.body) {
           throw new Error('Server did not return a readable stream.');
         }
@@ -389,45 +411,71 @@ export default function App() {
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
+        let receivedDelta = false;
+        let receivedError = false;
+
+        const processSseLine = (rawLine: string) => {
+          const line = rawLine.trim();
+          if (!line.startsWith('data:')) return;
+          const jsonStr = line.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') return;
+
+          try {
+            const event = JSON.parse(jsonStr) as {
+              type: 'delta' | 'done' | 'error';
+              text?: string;
+              message?: string;
+            };
+
+            if (event.type === 'delta' && event.text) {
+              receivedDelta = true;
+              updateAssistantMessage(convId, assistantId, (m) => ({
+                ...m,
+                content: m.content + event.text,
+              }));
+              scrollToBottom();
+            } else if (event.type === 'error') {
+              receivedError = true;
+              updateAssistantMessage(convId, assistantId, (m) => ({
+                ...m,
+                content: event.message || 'An error occurred while generating the response.',
+                isError: true,
+              }));
+            }
+          } catch {
+            // Ignore malformed SSE line
+          }
+        };
 
         while (true) {
           const { value, done } = await reader.read();
-          if (done) break;
+          if (done) {
+            buffer += decoder.decode();
+            if (buffer.trim()) {
+              for (const remainingLine of buffer.split('\n')) {
+                processSseLine(remainingLine);
+              }
+            }
+            break;
+          }
 
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split('\n');
           buffer = lines.pop() || '';
 
           for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith('data:')) continue;
-            const jsonStr = line.slice(5).trim();
-            if (!jsonStr) continue;
-
-            try {
-              const event = JSON.parse(jsonStr) as {
-                type: 'delta' | 'done' | 'error';
-                text?: string;
-                message?: string;
-              };
-
-              if (event.type === 'delta' && event.text) {
-                updateAssistantMessage(convId, assistantId, (m) => ({
-                  ...m,
-                  content: m.content + event.text,
-                }));
-                scrollToBottom();
-              } else if (event.type === 'error') {
-                updateAssistantMessage(convId, assistantId, (m) => ({
-                  ...m,
-                  content: event.message || 'An error occurred while generating the response.',
-                  isError: true,
-                }));
-              }
-            } catch {
-              // Ignore malformed partial SSE line
-            }
+            processSseLine(rawLine);
           }
+        }
+
+        if (!receivedDelta && !receivedError) {
+          updateAssistantMessage(convId, assistantId, (m) => ({
+            ...m,
+            content:
+              'The AI stream ended before any response arrived. Please click Retry or switch to Buggy Lite.',
+            isError: true,
+          }));
+          return;
         }
 
         // Generate clean conversation title after first exchange

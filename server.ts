@@ -7,13 +7,15 @@ import { fileURLToPath } from 'node:url';
 import type { Content } from '@google/genai';
 import {
   ALLOWED_MODEL_IDS,
-  SYSTEM_INSTRUCTION,
+  DEFAULT_MODEL_ID,
+  FALLBACK_MODEL_ID,
   buildGeminiContents,
   classifyGeminiError,
   createGeminiClient,
   getAllowedOrigins,
   getConfiguredApiKey,
   getHealthPayload,
+  streamGeminiChat,
   validateIncomingMessages,
 } from './server/gemini.ts';
 
@@ -77,7 +79,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   const requestedModel =
     typeof body.model === 'string' && ALLOWED_MODEL_IDS.has(body.model)
       ? body.model
-      : 'gemini-4-hydrogen';
+      : DEFAULT_MODEL_ID;
 
   const validatedMessages = validateIncomingMessages(body.messages);
 
@@ -120,48 +122,18 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     }
   };
 
+  if (!clientClosed && !res.writableEnded) {
+    res.write(': stream-open\n\n');
+  }
+
   try {
-    const ai = createGeminiClient(apiKey);
-    let hasSentDelta = false;
-    let lastErr: unknown = null;
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (clientClosed) break;
-      try {
-        const stream = await ai.models.generateContentStream({
-          model: requestedModel,
-          contents,
-          config: {
-            systemInstruction: SYSTEM_INSTRUCTION,
-          },
-        });
-
-        for await (const chunk of stream) {
-          if (clientClosed) {
-            break;
-          }
-          const text = chunk.text;
-          if (text) {
-            hasSentDelta = true;
-            sendEvent({ type: 'delta', text });
-          }
-        }
-        lastErr = null;
-        break;
-      } catch (attemptErr) {
-        lastErr = attemptErr;
-        const info = classifyGeminiError(attemptErr);
-        if (attempt === 0 && !hasSentDelta && !clientClosed && info.code === 'MODEL_BUSY') {
-          await new Promise((r) => setTimeout(r, 700));
-          continue;
-        }
-        throw attemptErr;
-      }
-    }
-
-    if (lastErr) {
-      throw lastErr;
-    }
+    await streamGeminiChat({
+      apiKey,
+      requestedModel,
+      contents,
+      isCancelled: () => clientClosed,
+      onDelta: (text) => sendEvent({ type: 'delta', text }),
+    });
 
     if (!clientClosed) {
       sendEvent({ type: 'done' });
@@ -203,8 +175,11 @@ app.post('/api/title', async (req: Request, res: Response) => {
   try {
     const ai = createGeminiClient(apiKey);
     const response = await ai.models.generateContent({
-      model: 'gemini-3.1-flash-lite',
+      model: FALLBACK_MODEL_ID,
       contents: `Create a concise 3 to 5 word title (no quotes, no trailing punctuation) summarizing this user request:\n\n${prompt}`,
+      config: {
+        abortSignal: AbortSignal.timeout(8_000),
+      },
     });
     const generated = response.text?.replace(/^["'`]+|["'`]+$/g, '').trim();
     res.json({

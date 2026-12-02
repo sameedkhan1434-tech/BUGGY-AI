@@ -112,12 +112,15 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </div>
               )}
 
-              {msg.isError ? (
+              {msg.isError || (!isCurrentlyStreaming && !msg.content.trim()) ? (
                 <div className="rounded-2xl border border-red-200 bg-red-50/80 p-4 text-sm text-red-900 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200">
                   <div className="flex items-start gap-2.5">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
                     <div className="flex-1">
-                      <p className="leading-relaxed">{msg.content}</p>
+                      <p className="leading-relaxed">
+                        {msg.content ||
+                          'No response was received from the AI server. Please retry.'}
+                      </p>
                       <button
                         type="button"
                         onClick={() => onRegenerate(msg.id)}
