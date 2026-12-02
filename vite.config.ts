@@ -8,8 +8,9 @@ import { defineConfig } from 'vite';
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ command }) => {
+  const isNetlifyBuild = process.env.NETLIFY === 'true';
   return {
-    base: command === 'build' ? '/BUGGY-AI/' : '/',
+    base: command === 'build' && !isNetlifyBuild ? '/BUGGY-AI/' : '/',
     plugins: [
       react(),
       tailwindcss(),
