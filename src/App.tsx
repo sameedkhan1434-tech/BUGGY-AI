@@ -48,6 +48,24 @@ const isGitHubPagesHost =
   typeof window !== 'undefined' &&
   window.location.hostname.toLowerCase().endsWith('.github.io');
 const isStaticGitHubPages = isGitHubPagesHost && !API_BASE;
+const FREE_MODEL_IDS = new Set<ModelId>(['gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
+
+function buildLocalConversationTitle(prompt: string): string {
+  const cleaned = prompt
+    .replace(/```[\s\S]*?```/g, ' Code snippet ')
+    .replace(/[`#>*_~]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return 'New conversation';
+  const maxLen = 46;
+  if (cleaned.length <= maxLen) return cleaned;
+
+  const sliced = cleaned.slice(0, maxLen - 3);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const boundary = lastSpace >= 18 ? sliced.slice(0, lastSpace) : sliced;
+  return `${boundary.trimEnd()}...`;
+}
 
 const FALLBACK_MODELS: ModelOption[] = [
   {
@@ -478,26 +496,33 @@ export default function App() {
           return;
         }
 
-        // Generate clean conversation title after first exchange
+        // Prefer local title generation for free models to avoid extra Gemini API calls
         if (isFirstExchange) {
           const firstUserMsg = historyForApi.find((m) => m.role === 'user');
           if (firstUserMsg?.content.trim()) {
-            fetch(`${API_BASE}/api/title`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ prompt: firstUserMsg.content }),
-            })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((data: { title?: string } | null) => {
-                if (data?.title) {
-                  setConversations((prev) =>
-                    prev.map((c) => (c.id === convId ? { ...c, title: data.title! } : c)),
-                  );
-                }
+            const localTitle = buildLocalConversationTitle(firstUserMsg.content);
+            if (FREE_MODEL_IDS.has(modelToUse)) {
+              setConversations((prev) =>
+                prev.map((c) => (c.id === convId ? { ...c, title: localTitle } : c)),
+              );
+            } else {
+              fetch(`${API_BASE}/api/title`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: firstUserMsg.content, model: modelToUse }),
               })
-              .catch(() => {
-                // Keep truncated prompt title
-              });
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data: { title?: string } | null) => {
+                  if (data?.title) {
+                    setConversations((prev) =>
+                      prev.map((c) => (c.id === convId ? { ...c, title: data.title! } : c)),
+                    );
+                  }
+                })
+                .catch(() => {
+                  // Keep local title
+                });
+            }
           }
         }
       } catch (err) {

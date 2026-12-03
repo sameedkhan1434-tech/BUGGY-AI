@@ -8,9 +8,11 @@ import type { Content } from '@google/genai';
 import {
   ALLOWED_MODEL_IDS,
   FALLBACK_MODEL_ID,
+  FREE_MODEL_IDS,
   buildGeminiContents,
   classifyGeminiError,
   createGeminiClient,
+  generateLocalTitle,
   getAllowedOrigins,
   getConfiguredApiKey,
   getHealthPayload,
@@ -163,22 +165,22 @@ app.post('/api/chat', async (req: Request, res: Response) => {
   }
 });
 
-// Optional conversation title generator (falls back gracefully)
+// Optional conversation title generator (prefers local generation for free models)
 app.post('/api/title', async (req: Request, res: Response) => {
   const apiKey = getConfiguredApiKey();
-  const body = req.body as { prompt?: unknown };
+  const body = req.body as { prompt?: unknown; model?: unknown };
   const prompt = typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 500) : '';
+  const requestedModel = typeof body?.model === 'string' ? body.model : FALLBACK_MODEL_ID;
 
   if (!prompt) {
     res.status(400).json({ error: 'Prompt is required.' });
     return;
   }
 
-  const fallbackTitle =
-    prompt.length > 44 ? `${prompt.slice(0, 41).trimEnd()}...` : prompt;
+  const localTitle = generateLocalTitle(prompt);
 
-  if (!apiKey) {
-    res.json({ title: fallbackTitle });
+  if (!apiKey || FREE_MODEL_IDS.has(requestedModel)) {
+    res.json({ title: localTitle });
     return;
   }
 
@@ -193,10 +195,10 @@ app.post('/api/title', async (req: Request, res: Response) => {
     });
     const generated = response.text?.replace(/^["'`]+|["'`]+$/g, '').trim();
     res.json({
-      title: generated && generated.length <= 60 ? generated : fallbackTitle,
+      title: generated && generated.length <= 60 ? generated : localTitle,
     });
   } catch {
-    res.json({ title: fallbackTitle });
+    res.json({ title: localTitle });
   }
 });
 

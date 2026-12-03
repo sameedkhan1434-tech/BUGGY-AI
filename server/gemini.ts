@@ -20,6 +20,7 @@ export const ALLOWED_MODELS = [
 ] as const;
 
 export const ALLOWED_MODEL_IDS = new Set<string>(ALLOWED_MODELS.map((m) => m.id));
+export const FREE_MODEL_IDS = new Set<string>([DEFAULT_MODEL_ID, FALLBACK_MODEL_ID]);
 
 export const ALLOWED_BINARY_MIMES = new Set([
   'image/png',
@@ -80,10 +81,12 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
       headers: {
         'User-Agent': 'aistudio-build',
       },
+      // Spaced short retry backoff (~0.8s -> ~1.6s) to ride out brief 503 bursts
+      // while staying safely inside Netlify's ~26s streaming window.
       retryOptions: {
-        attempts: 2,
-        initialDelay: 0.4,
-        maxDelay: 1.2,
+        attempts: 3,
+        initialDelay: 0.8,
+        maxDelay: 2.5,
         expBase: 2,
         jitter: 0.4,
       },
@@ -302,6 +305,28 @@ export function getHealthPayload() {
     freeTierLimits:
       'Runs on Gemini free tier without billing or credit cards. Requests are subject to per-minute and daily rate limits.',
   };
+}
+
+export function generateLocalTitle(prompt: string): string {
+  const cleaned = prompt
+    .replace(/```[\s\S]*?```/g, ' Code snippet ')
+    .replace(/[`#>*_~]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) {
+    return 'New conversation';
+  }
+
+  const maxLen = 46;
+  if (cleaned.length <= maxLen) {
+    return cleaned;
+  }
+
+  const sliced = cleaned.slice(0, maxLen - 3);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const boundary = lastSpace >= 18 ? sliced.slice(0, lastSpace) : sliced;
+  return `${boundary.trimEnd()}...`;
 }
 
 export interface StreamGeminiChatOptions {

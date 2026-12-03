@@ -2,9 +2,11 @@ import type { Content } from '@google/genai';
 import {
   ALLOWED_MODEL_IDS,
   FALLBACK_MODEL_ID,
+  FREE_MODEL_IDS,
   buildGeminiContents,
   classifyGeminiError,
   createGeminiClient,
+  generateLocalTitle,
   getAllowedOrigins,
   getConfiguredApiKey,
   getHealthPayload,
@@ -183,25 +185,26 @@ async function handleChat(req: Request): Promise<Response> {
 
 async function handleTitle(req: Request): Promise<Response> {
   const apiKey = getConfiguredApiKey();
-  let body: { prompt?: unknown };
+  let body: { prompt?: unknown; model?: unknown };
   try {
-    body = (await req.json()) as { prompt?: unknown };
+    body = (await req.json()) as { prompt?: unknown; model?: unknown };
   } catch {
     return jsonResponse(req, { error: 'Invalid JSON request body.' }, 400);
   }
 
   const prompt =
     typeof body?.prompt === 'string' ? body.prompt.trim().slice(0, 500) : '';
+  const requestedModel =
+    typeof body?.model === 'string' ? body.model : FALLBACK_MODEL_ID;
 
   if (!prompt) {
     return jsonResponse(req, { error: 'Prompt is required.' }, 400);
   }
 
-  const fallbackTitle =
-    prompt.length > 44 ? `${prompt.slice(0, 41).trimEnd()}...` : prompt;
+  const localTitle = generateLocalTitle(prompt);
 
-  if (!apiKey) {
-    return jsonResponse(req, { title: fallbackTitle });
+  if (!apiKey || FREE_MODEL_IDS.has(requestedModel)) {
+    return jsonResponse(req, { title: localTitle });
   }
 
   try {
@@ -215,10 +218,10 @@ async function handleTitle(req: Request): Promise<Response> {
     });
     const generated = response.text?.replace(/^["'`]+|["'`]+$/g, '').trim();
     return jsonResponse(req, {
-      title: generated && generated.length <= 60 ? generated : fallbackTitle,
+      title: generated && generated.length <= 60 ? generated : localTitle,
     });
   } catch {
-    return jsonResponse(req, { title: fallbackTitle });
+    return jsonResponse(req, { title: localTitle });
   }
 }
 
