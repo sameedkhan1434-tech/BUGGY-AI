@@ -128,6 +128,13 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     res.write(': stream-open\n\n');
   }
 
+  const keepAliveTimer = setInterval(() => {
+    if (!clientClosed && !res.writableEnded) {
+      res.write(': keepalive\n\n');
+    }
+  }, 4_000);
+  keepAliveTimer.unref?.();
+
   try {
     await streamGeminiChat({
       apiKey,
@@ -149,6 +156,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       message: classified.message,
     });
   } finally {
+    clearInterval(keepAliveTimer);
     if (!res.writableEnded) {
       res.end();
     }
@@ -180,7 +188,7 @@ app.post('/api/title', async (req: Request, res: Response) => {
       model: FALLBACK_MODEL_ID,
       contents: `Create a concise 3 to 5 word title (no quotes, no trailing punctuation) summarizing this user request:\n\n${prompt}`,
       config: {
-        abortSignal: AbortSignal.timeout(8_000),
+        abortSignal: AbortSignal.timeout(12_000),
       },
     });
     const generated = response.text?.replace(/^["'`]+|["'`]+$/g, '').trim();

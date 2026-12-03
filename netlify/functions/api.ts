@@ -210,7 +210,7 @@ async function handleTitle(req: Request): Promise<Response> {
       model: FALLBACK_MODEL_ID,
       contents: `Create a concise 3 to 5 word title (no quotes, no trailing punctuation) summarizing this user request:\n\n${prompt}`,
       config: {
-        abortSignal: AbortSignal.timeout(8_000),
+        abortSignal: AbortSignal.timeout(9_000),
       },
     });
     const generated = response.text?.replace(/^["'`]+|["'`]+$/g, '').trim();

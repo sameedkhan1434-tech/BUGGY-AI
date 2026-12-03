@@ -80,6 +80,13 @@ export function createGeminiClient(apiKey: string): GoogleGenAI {
       headers: {
         'User-Agent': 'aistudio-build',
       },
+      retryOptions: {
+        attempts: 2,
+        initialDelay: 0.4,
+        maxDelay: 1.2,
+        expBase: 2,
+        jitter: 0.4,
+      },
     },
   });
 }
@@ -317,6 +324,10 @@ async function raceWithDeadline<T>(
   deadlineMs: number,
   abortController: AbortController,
 ): Promise<T> {
+  // Attach a no-op catch handler immediately so a late rejection from the underlying
+  // SDK/iterator promise after timeout or abort never triggers UnhandledPromiseRejection.
+  promise.catch(() => {});
+
   const remaining = deadlineMs - Date.now();
   if (remaining <= 0) {
     abortController.abort();
@@ -354,6 +365,11 @@ export async function streamGeminiChat({
       ? [DEFAULT_MODEL_ID, FALLBACK_MODEL_ID]
       : [requestedModel];
 
+  // Keep total pre-first-token time inside Netlify's ~26s streaming window:
+  // - Standard (with Lite fallback): max 7.5s (no internal retries) + up to 16s for Lite <= 23.5s total.
+  // - Lite (direct): max 20s (includes client's short 2-attempt retryOptions).
+  const totalPreTokenDeadlineMs = Date.now() + (candidateModels.length > 1 ? 23_500 : 20_000);
+
   let hasSentDelta = false;
   let lastError: unknown = null;
 
@@ -364,9 +380,12 @@ export async function streamGeminiChat({
 
     const activeModel = candidateModels[modelIndex];
     const hasFallback = modelIndex < candidateModels.length - 1;
-    const maxAttempts = hasFallback ? 1 : 2;
-    const firstTokenBudgetMs = hasFallback ? 6_500 : 10_000;
-    const deadlineMs = Date.now() + firstTokenBudgetMs;
+    const maxAttempts = 1;
+    const remainingTotalMs = totalPreTokenDeadlineMs - Date.now();
+    const firstTokenBudgetMs = hasFallback
+      ? Math.min(7_500, remainingTotalMs)
+      : Math.min(candidateModels.length > 1 ? 16_000 : 20_000, remainingTotalMs);
+    const deadlineMs = Date.now() + Math.max(1_000, firstTokenBudgetMs);
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       if (isCancelled()) {
@@ -384,6 +403,9 @@ export async function streamGeminiChat({
             config: {
               systemInstruction: SYSTEM_INSTRUCTION,
               abortSignal: attemptAbort.signal,
+              ...(hasFallback
+                ? { httpOptions: { retryOptions: { attempts: 1 } } }
+                : {}),
               ...(activeModel === DEFAULT_MODEL_ID
                 ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
                 : {}),
@@ -432,11 +454,6 @@ export async function streamGeminiChat({
           classified.code === 'MODEL_BUSY' ||
           classified.code === 'AI_TIMEOUT' ||
           classified.code === 'EMPTY_RESPONSE';
-
-        if (attempt + 1 < maxAttempts && isTransient) {
-          await new Promise((r) => setTimeout(r, 500));
-          continue;
-        }
 
         if (hasFallback && (isTransient || classified.code === 'RATE_LIMITED')) {
           console.warn(
