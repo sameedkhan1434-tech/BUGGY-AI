@@ -67,6 +67,9 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         <p className="mt-2 max-w-md text-sm text-zinc-600 dark:text-zinc-400">
           Ask questions, write and review code, analyze images or PDFs, or dictate with voice.
         </p>
+        <p className="mt-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+          Free tier with daily limits
+        </p>
       </div>
 
       {(isStaticHost || isMissingKey) && (
@@ -150,7 +153,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 </span>
                 <ArrowUpRight className="h-4 w-4 shrink-0 text-zinc-400 opacity-0 transition-opacity group-hover:opacity-100" />
               </div>
-              <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+              <p className="mt-2 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                 {item.prompt}
               </p>
             </button>

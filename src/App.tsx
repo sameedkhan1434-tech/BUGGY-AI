@@ -111,11 +111,13 @@ export default function App() {
   const [isInfoModalOpen, setIsInfoModalOpen] = useState(false);
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [composerFocusNonce, setComposerFocusNonce] = useState(0);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const userScrolledUpRef = useRef(false);
   const userToggledDemoRef = useRef(false);
+  const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const ttsSupported =
     typeof window !== 'undefined' &&
@@ -212,30 +214,79 @@ export default function App() {
   };
 
   const stopSpeech = useCallback(() => {
+    activeUtteranceRef.current = null;
     if (ttsSupported) {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore cancellation errors
+      }
     }
     setSpeakingMessageId(null);
   }, [ttsSupported]);
 
   const handleToggleSpeak = useCallback(
     (msg: ChatMessage) => {
-      if (!ttsSupported) return;
+      if (!ttsSupported) {
+        setBannerError('Read aloud is not supported in this browser.');
+        return;
+      }
       if (speakingMessageId === msg.id) {
         stopSpeech();
         return;
       }
 
-      window.speechSynthesis.cancel();
       const plain = markdownToPlainText(msg.content);
-      if (!plain) return;
+      if (!plain) {
+        setBannerError('No readable text is available in this response.');
+        return;
+      }
 
-      const utterance = new SpeechSynthesisUtterance(plain);
-      utterance.rate = 1;
-      utterance.onend = () => setSpeakingMessageId(null);
-      utterance.onerror = () => setSpeakingMessageId(null);
-      setSpeakingMessageId(msg.id);
-      window.speechSynthesis.speak(utterance);
+      setBannerError(null);
+      activeUtteranceRef.current = null;
+
+      try {
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
+
+        const utterance = new SpeechSynthesisUtterance(plain);
+        utterance.rate = 1;
+        activeUtteranceRef.current = utterance;
+
+        utterance.onend = () => {
+          if (activeUtteranceRef.current === utterance) {
+            activeUtteranceRef.current = null;
+            setSpeakingMessageId(null);
+          }
+        };
+
+        utterance.onerror = (event) => {
+          if (activeUtteranceRef.current === utterance) {
+            activeUtteranceRef.current = null;
+            setSpeakingMessageId(null);
+            if (event.error !== 'canceled' && event.error !== 'interrupted') {
+              setBannerError(
+                `Unable to read response aloud (${event.error || 'speech audio unavailable'}).`,
+              );
+            }
+          }
+        };
+
+        setSpeakingMessageId(msg.id);
+        window.speechSynthesis.speak(utterance);
+        if (window.speechSynthesis.paused) {
+          window.speechSynthesis.resume();
+        }
+      } catch (err) {
+        activeUtteranceRef.current = null;
+        setSpeakingMessageId(null);
+        setBannerError(
+          err instanceof Error
+            ? `Unable to read response aloud: ${err.message}`
+            : 'Unable to read response aloud in this browser.',
+        );
+      }
     },
     [speakingMessageId, stopSpeech, ttsSupported],
   );
@@ -885,7 +936,7 @@ export default function App() {
         <main
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex flex-1 flex-col overflow-y-auto"
+          className="flex flex-1 flex-col overflow-y-auto scroll-pb-[180px] sm:scroll-pb-10"
         >
           {!hasMessages ? (
             <WelcomeScreen
@@ -899,7 +950,9 @@ export default function App() {
                 setDemoMode((prev) => !prev);
               }}
               onSelectPrompt={(prompt) => {
-                void handleSend(prompt);
+                setBannerError(null);
+                setInput(prompt);
+                setComposerFocusNonce((n) => n + 1);
               }}
             />
           ) : (
@@ -954,6 +1007,7 @@ export default function App() {
           onStop={handleStop}
           onSelectModel={setSelectedModel}
           onFileError={setBannerError}
+          focusNonce={composerFocusNonce}
         />
       </div>
 

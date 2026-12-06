@@ -158,3 +158,12 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Hide Netlify's injected fixed bottom-right HUD/badge on small mobile screens
+   so it never overlaps the composer footer disclaimer. */
+@media (max-width: 639px) {
+  #nl-badge-frame,
+  #nl-hud-frame {
+    display: none !important;
+  }
+}

@@ -72,7 +72,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[760px] space-y-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto w-full max-w-[760px] space-y-6 px-4 pt-6 pb-[180px] sm:px-6 sm:pb-10">
       {messages.map((msg, index) => {
         const isLast = index === messages.length - 1;
         const isCurrentlyStreaming = isStreaming && isLast && msg.role === 'assistant';
@@ -174,28 +174,40 @@ export const MessageList: React.FC<MessageListProps> = ({
                   </button>
 
                   {ttsSupported && (
-                    <button
-                      type="button"
-                      onClick={() => onToggleSpeak(msg)}
-                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                        isSpeaking
-                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
-                      }`}
-                      aria-label={isSpeaking ? 'Stop reading aloud' : 'Read response aloud'}
-                    >
-                      {isSpeaking ? (
-                        <>
+                    isSpeaking ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <span
+                          role="status"
+                          aria-live="polite"
+                          className="inline-flex items-center gap-1.5 px-2 text-xs font-medium text-emerald-700 dark:text-emerald-400"
+                        >
+                          <span
+                            className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"
+                            aria-hidden="true"
+                          />
+                          <span>Playing...</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onToggleSpeak(msg)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
+                          aria-label="Stop reading aloud"
+                        >
                           <VolumeX className="h-3.5 w-3.5" />
                           <span>Stop</span>
-                        </>
-                      ) : (
-                        <>
-                          <Volume2 className="h-3.5 w-3.5" />
-                          <span>Listen</span>
-                        </>
-                      )}
-                    </button>
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onToggleSpeak(msg)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                        aria-label="Read response aloud"
+                      >
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>Listen</span>
+                      </button>
+                    )
                   )}
 
                   <button

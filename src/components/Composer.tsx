@@ -55,6 +55,7 @@ interface ComposerProps {
   onStop: () => void;
   onSelectModel: (model: ModelId) => void;
   onFileError: (message: string) => void;
+  focusNonce?: number;
 }
 
 export const Composer: React.FC<ComposerProps> = ({
@@ -70,6 +71,7 @@ export const Composer: React.FC<ComposerProps> = ({
   onStop,
   onSelectModel,
   onFileError,
+  focusNonce = 0,
 }) => {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -93,6 +95,16 @@ export const Composer: React.FC<ComposerProps> = ({
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [input]);
+
+  // Focus textarea when a suggestion prompt fills the composer
+  useEffect(() => {
+    if (focusNonce <= 0) return;
+    const el = textareaRef.current;
+    if (!el) return;
+    el.focus();
+    const len = el.value.length;
+    el.setSelectionRange(len, len);
+  }, [focusNonce]);
 
   // Close dropdowns when clicking outside
   useEffect(() => {
@@ -516,7 +528,7 @@ export const Composer: React.FC<ComposerProps> = ({
         </div>
       </div>
 
-      <p className="mt-2.5 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
+      <p className="mt-2.5 px-2 text-center text-[11px] text-zinc-400 dark:text-zinc-500">
         BUGGY AI can make mistakes. Verify important code and facts.
       </p>
     </div>
