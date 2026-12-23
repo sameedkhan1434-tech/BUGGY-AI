@@ -37,6 +37,30 @@ import {
   saveTheme,
 } from './utils/storage';
 
+
+function CodeRain() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current; if (!canvas) return;
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
+    const chars = '01<>{}[]#$%&*+=/\\|;:ABCDEFabcdef';
+    let w=0,h=0,cols=0,drops:number[]=[],raf=0,last=0;
+    const resize=()=>{w=canvas.width=window.innerWidth;h=canvas.height=window.innerHeight;cols=Math.floor(w/18);drops=Array.from({length:cols},()=>Math.random()*-50);};
+    resize(); window.addEventListener('resize',resize);
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const draw=(t:number)=>{raf=requestAnimationFrame(draw); if(t-last<50)return; last=t;
+      ctx.fillStyle='rgba(2,6,23,0.18)'; ctx.fillRect(0,0,w,h);
+      ctx.font='15px monospace';
+      for(let i=0;i<cols;i++){const ch=chars[Math.floor(Math.random()*chars.length)];
+        ctx.fillStyle=Math.random()>0.97?'#bae6fd':'#2563eb';
+        ctx.fillText(ch,i*18,drops[i]*18);
+        if(drops[i]*18>h&&Math.random()>0.976)drops[i]=0; drops[i]++;}};
+    if(!reduced)raf=requestAnimationFrame(draw);
+    return ()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);};
+  },[]);
+  return <canvas ref={ref} aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 opacity-40" />;
+}
+
 function normalizeApiBase(raw: string | undefined): string {
   const trimmed = (raw || '').trim().replace(/\/+$/, '');
   if (!trimmed) return '';
@@ -826,8 +850,10 @@ export default function App() {
 
   const hasMessages = Boolean(activeConversation && activeConversation.messages.length > 0);
 
+  const modelTheme = selectedModel === 'gemini-3.1-flash-lite' ? 'maryana' : selectedModel === 'gemini-3.6-flash' ? 'universal' : 'default';
   return (
-    <div className="flex h-dvh w-full overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div data-model-theme={modelTheme} className="relative flex h-dvh w-full overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+      {modelTheme === 'maryana' && <CodeRain />}
       <Sidebar
         conversations={conversations}
         activeConversationId={activeConversationId}
@@ -851,7 +877,7 @@ export default function App() {
       />
 
       {/* Main Workspace */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         {/* Compact Top Header (<= 52px for mobile sticky budget) */}
         <header className="flex h-[52px] shrink-0 items-center justify-between gap-3 border-b border-zinc-200/80 bg-white/90 px-3 backdrop-blur-md sm:px-4 dark:border-zinc-800/80 dark:bg-zinc-950/90">
           <div className="flex min-w-0 items-center gap-2">
