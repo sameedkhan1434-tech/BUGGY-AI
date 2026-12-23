@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, ArrowUpRight, Code2, FileText, Lightbulb, PenLine } from 'lucide-react';
+import { ArrowUpRight, Code2, FileText, Lightbulb, PenLine } from 'lucide-react';
 import type { HealthStatus } from '../types/chat';
 import { BuggyLogo } from './BuggyLogo';
 
@@ -43,17 +43,7 @@ function getGreeting(): string {
   return 'Good evening';
 }
 
-export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
-  health,
-  demoMode,
-  hasConfiguredBackend = false,
-  isCheckingHealth = false,
-  onRetryHealth,
-  onToggleDemoMode,
-  onSelectPrompt,
-}) => {
-  const isStaticHost = health !== null && !health.ok;
-  const isMissingKey = health !== null && health.ok && !health.aiConfigured;
+export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({ onSelectPrompt }) => {
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center px-4 py-8 sm:px-6">
@@ -71,69 +61,6 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
           Free tier with daily limits
         </p>
       </div>
-
-      {(isStaticHost || isMissingKey) && (
-        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-left dark:border-amber-900/60 dark:bg-amber-950/30">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div className="flex-1 text-sm">
-              <p className="font-semibold text-amber-950 dark:text-amber-200">
-                {isStaticHost
-                  ? hasConfiguredBackend
-                    ? 'AI Backend Waking Up or Unreachable'
-                    : demoMode
-                      ? 'GitHub Pages Demo Mode Active'
-                      : 'Static Hosting Preview (No Backend Server)'
-                  : 'Server API key not configured'}
-              </p>
-              <p className="mt-1 leading-relaxed text-amber-900/90 dark:text-amber-300/90">
-                {isStaticHost ? (
-                  hasConfiguredBackend ? (
-                    <>
-                      Could not connect to the configured backend server yet. Free-tier Node hosts can take 30–50 seconds to wake up from sleep—try retrying in a moment, or verify <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs dark:bg-amber-900/50">VITE_API_URL</code> and CORS settings.
-                    </>
-                  ) : demoMode ? (
-                    <>
-                      GitHub Pages serves the static frontend only without a Node.js backend (<code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs dark:bg-amber-900/50">server.ts</code>). Local Demo Mode is enabled—type any message below to test the interface with clearly labelled simulated replies and zero backend requests.
-                    </>
-                  ) : (
-                    <>
-                      GitHub Pages serves the frontend UI only and cannot run <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs dark:bg-amber-900/50">server.ts</code>. Deploy the backend on a free Node host for live AI, or enable Demo Mode below to test locally.
-                    </>
-                  )
-                ) : (
-                  <>
-                    Live AI responses require <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs dark:bg-amber-900/50">GEMINI_API_KEY</code> in your server environment variables (Settings &gt; Secrets in AI Studio, or <code className="rounded bg-amber-100 px-1 py-0.5 font-mono text-xs dark:bg-amber-900/50">.env</code> on your host).
-                  </>
-                )}
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                {hasConfiguredBackend && isStaticHost && onRetryHealth && (
-                  <button
-                    type="button"
-                    onClick={onRetryHealth}
-                    disabled={isCheckingHealth}
-                    className="min-h-[38px] rounded-xl bg-amber-900 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-800 disabled:opacity-60 dark:bg-amber-400 dark:text-zinc-950 dark:hover:bg-amber-300"
-                  >
-                    {isCheckingHealth ? 'Checking Backend...' : 'Retry Connection'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onToggleDemoMode}
-                  className={`min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                    demoMode
-                      ? 'bg-amber-900 text-white hover:bg-amber-800 dark:bg-amber-400 dark:text-zinc-950 dark:hover:bg-amber-300'
-                      : 'border border-amber-300 bg-white text-amber-950 hover:bg-amber-100 dark:border-amber-700 dark:bg-zinc-900 dark:text-amber-200 dark:hover:bg-amber-900/40'
-                  }`}
-                >
-                  {demoMode ? 'Demo Mode Enabled (Click to Pause)' : 'Enable Clearly-Labelled Demo Mode'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Suggested Prompts Grid */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
