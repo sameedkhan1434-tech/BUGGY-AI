@@ -48,7 +48,7 @@ const isGitHubPagesHost =
   typeof window !== 'undefined' &&
   window.location.hostname.toLowerCase().endsWith('.github.io');
 const isStaticGitHubPages = isGitHubPagesHost && !API_BASE;
-const FREE_MODEL_IDS = new Set<ModelId>(['gemini-4-hydrogen', 'gemini-3.1-flash-lite']);
+const FREE_MODEL_IDS = new Set<ModelId>(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
 
 function buildLocalConversationTitle(prompt: string): string {
   const cleaned = prompt
@@ -69,15 +69,15 @@ function buildLocalConversationTitle(prompt: string): string {
 
 const FALLBACK_MODELS: ModelOption[] = [
   {
-    id: 'gemini-4-hydrogen',
+    id: 'gemini-3.8-flash',
     label: 'Buggy Standard',
-    description: 'Gemini 4 Hydrogen — balanced reasoning, coding, vision & PDFs',
+    description: 'Gemini 3.8 Flash — balanced reasoning, coding, vision & PDFs',
     freeTierNote: 'Free tier supported with rate limits',
   },
   {
-    id: 'gemini-3.1-flash-lite',
+    id: 'gemini-3.5-flash-lite',
     label: 'Buggy Lite',
-    description: 'Gemini 3.1 Flash Lite — ultra-fast responses & higher free quota',
+    description: 'Gemini 3.5 Flash-Lite — ultra-fast responses & higher free quota',
     freeTierNote: 'Free tier supported with higher throughput',
   },
 ];
@@ -86,7 +86,7 @@ const STATIC_HOST_HEALTH: HealthStatus = {
   ok: false,
   aiConfigured: false,
   provider: 'GitHub Pages Static Demo',
-  defaultModel: 'gemini-3.1-flash-lite',
+  defaultModel: 'gemini-3.5-flash-lite',
   models: FALLBACK_MODELS,
   freeTierLimits: 'GitHub Pages serves static assets only — running local Demo Mode in your browser.',
 };
@@ -147,7 +147,7 @@ export default function App() {
         ok: false,
         aiConfigured: false,
         provider: 'Unavailable',
-        defaultModel: 'gemini-3.1-flash-lite',
+        defaultModel: 'gemini-3.5-flash-lite',
         models: FALLBACK_MODELS,
         freeTierLimits: API_BASE
           ? 'Configured AI backend is currently unreachable or waking up.'

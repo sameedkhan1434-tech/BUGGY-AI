@@ -1,20 +1,20 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { Content, Part } from '@google/genai';
 
-export const DEFAULT_MODEL_ID = 'gemini-4-hydrogen';
-export const FALLBACK_MODEL_ID = 'gemini-3.1-flash-lite';
+export const DEFAULT_MODEL_ID = 'gemini-3.8-flash';
+export const FALLBACK_MODEL_ID = 'gemini-3.5-flash-lite';
 
 export const ALLOWED_MODELS = [
   {
-    id: 'gemini-4-hydrogen',
+    id: 'gemini-3.8-flash',
     label: 'Buggy Standard',
-    description: 'Gemini 4 Hydrogen — balanced reasoning, coding, vision & PDFs',
+    description: 'Gemini 3.8 Flash — balanced reasoning, coding, vision & PDFs',
     freeTierNote: 'Free tier supported with rate limits',
   },
   {
-    id: 'gemini-3.1-flash-lite',
+    id: 'gemini-3.5-flash-lite',
     label: 'Buggy Lite',
-    description: 'Gemini 3.1 Flash Lite — ultra-fast responses & higher free quota',
+    description: 'Gemini 3.5 Flash-Lite — ultra-fast responses & higher free quota',
     freeTierNote: 'Free tier supported with higher throughput',
   },
 ] as const;

@@ -50,7 +50,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ isOpen, health, onClose })
               100% Free-Tier Architecture
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-              BUGGY AI has no paid plans, subscriptions, or paywalls. Requests run securely through the backend using Google&apos;s free-tier Gemini models (<code className="font-mono">gemini-4-hydrogen</code> and <code className="font-mono">gemini-3.1-flash-lite</code>). Free-tier quotas apply per minute and per day; if rate-limited, switch to <strong>Buggy Lite</strong> or wait briefly.
+              BUGGY AI has no paid plans, subscriptions, or paywalls. Requests run securely through the backend using Google&apos;s free-tier Gemini models (<code className="font-mono">gemini-3.8-flash</code> and <code className="font-mono">gemini-3.5-flash-lite</code>). Free-tier quotas apply per minute and per day; if rate-limited, switch to <strong>Buggy Lite</strong> or wait briefly.
             </p>
           </div>
 

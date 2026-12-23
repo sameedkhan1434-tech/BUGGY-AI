@@ -1,6 +1,6 @@
 export type ThemeMode = 'light' | 'dark';
 
-export type ModelId = 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite';
+export type ModelId = 'gemini-3.8-flash' | 'gemini-3.5-flash-lite';
 
 export interface ModelOption {
   id: ModelId;
