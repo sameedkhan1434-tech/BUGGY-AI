@@ -47,18 +47,13 @@ export function applyThemeToDocument(theme: ThemeMode): void {
 export function loadSelectedModel(): ModelId {
   try {
     const saved = localStorage.getItem(MODEL_KEY);
-    if (
-      saved === 'gemini-3.8-flash' ||
-      saved === 'gemini-3.5-flash-lite' ||
-      saved === 'gemini-3.6-flash' ||
-      saved === 'gemini-3.1-flash-lite'
-    ) {
+    if (saved === 'gemini-4-hydrogen' || saved === 'gemini-3.1-flash-lite') {
       return saved;
     }
   } catch {
     // Ignore storage errors
   }
-  return 'gemini-3.5-flash-lite';
+  return 'gemini-3.1-flash-lite';
 }
 
 export function saveSelectedModel(model: ModelId): void {
