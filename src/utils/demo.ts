@@ -2,9 +2,16 @@ import type { Attachment, ModelId } from '../types/chat';
 import { formatFileSize } from './files';
 
 function getModelDisplayName(modelId: ModelId): string {
-  return modelId === 'gemini-3.5-flash-lite'
-    ? 'Buggy Lite (Gemini 3.5 Flash-Lite)'
-    : 'Buggy Standard (Gemini 3.8 Flash)';
+  switch (modelId) {
+    case 'gemini-3.5-flash-lite':
+      return 'Buggy Lite (Gemini 3.5 Flash-Lite)';
+    case 'gemini-3.6-flash':
+      return 'Buggy Universal (Gemini 3.6 Flash)';
+    case 'gemini-3.1-flash-lite':
+      return "Maryana's Buggy (Gemini 3.1 Flash-Lite)";
+    default:
+      return 'Buggy Standard (Gemini 3.8 Flash)';
+  }
 }
 
 function isGreeting(text: string): boolean {

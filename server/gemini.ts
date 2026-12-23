@@ -17,10 +17,22 @@ export const ALLOWED_MODELS = [
     description: 'Gemini 3.5 Flash-Lite — ultra-fast responses & higher free quota',
     freeTierNote: 'Free tier supported with higher throughput',
   },
+  {
+    id: 'gemini-3.6-flash',
+    label: 'Buggy Universal',
+    description: 'Gemini 3.6 Flash — all-rounder for chat, coding, vision & PDFs',
+    freeTierNote: 'Free tier supported with rate limits',
+  },
+  {
+    id: 'gemini-3.1-flash-lite',
+    label: "Maryana's Buggy",
+    description: 'Gemini 3.1 Flash-Lite — light, quick everyday answers',
+    freeTierNote: 'Free tier supported with higher throughput',
+  },
 ] as const;
 
 export const ALLOWED_MODEL_IDS = new Set<string>(ALLOWED_MODELS.map((m) => m.id));
-export const FREE_MODEL_IDS = new Set<string>([DEFAULT_MODEL_ID, FALLBACK_MODEL_ID]);
+export const FREE_MODEL_IDS = new Set<string>(ALLOWED_MODELS.map((m) => m.id));
 
 export const ALLOWED_BINARY_MIMES = new Set([
   'image/png',
