@@ -168,14 +168,21 @@
   }
 }
 
-/* Per-model hacker themes */
-[data-model-theme="universal"]{background:radial-gradient(1000px 600px at 50% -10%,#1d4ed8 0%,#0b1e4b 45%,#020617 100%)!important;color:#dbeafe!important}
-[data-model-theme="maryana"]{background:#020617!important;color:#dbeafe!important}
-[data-model-theme="universal"] *,[data-model-theme="maryana"] *{border-color:rgba(59,130,246,.35)!important}
-[data-model-theme="universal"] header,[data-model-theme="maryana"] header{background:rgba(2,6,23,.85)!important;box-shadow:0 0 24px rgba(37,99,235,.45)}
-[data-model-theme="universal"] aside,[data-model-theme="maryana"] aside{background:rgba(2,6,23,.9)!important;position:relative;z-index:10}
-[data-model-theme="universal"] button,[data-model-theme="maryana"] button{color:#bfdbfe}
-[data-model-theme="universal"] button:hover,[data-model-theme="maryana"] button:hover{background:rgba(37,99,235,.25)!important;color:#eff6ff;box-shadow:0 0 12px rgba(59,130,246,.6)}
-[data-model-theme="universal"] textarea,[data-model-theme="maryana"] textarea{background:rgba(2,6,23,.85)!important;color:#eff6ff!important;caret-color:#38bdf8}
-[data-model-theme="maryana"]{font-family:var(--font-mono)}
-[data-model-theme="maryana"] h1,[data-model-theme="maryana"] h2{text-shadow:0 0 18px rgba(56,189,248,.9)}
+/* Per-model hacker themes — background/page around the chat only.
+   The chat box (composer + messages) is NOT touched: no textarea, button,
+   border, font or text overrides inside it, so it keeps its original
+   styling and readability in every model. */
+[data-model-theme="universal"]{background:radial-gradient(1000px 600px at 50% -10%,#1d4ed8 0%,#0b1e4b 45%,#020617 100%)!important}
+[data-model-theme="maryana"]{background:#020617!important}
+/* Header and sidebar are outside the chat box, so they carry the blue accent. */
+[data-model-theme="universal"] header,[data-model-theme="maryana"] header{background:rgba(2,6,23,.88)!important;border-color:rgba(59,130,246,.35)!important;box-shadow:0 0 24px rgba(37,99,235,.45)}
+[data-model-theme="universal"] aside,[data-model-theme="maryana"] aside{background:rgba(2,6,23,.92)!important;border-color:rgba(59,130,246,.35)!important;position:relative;z-index:10}
+[data-model-theme="universal"] header button,[data-model-theme="maryana"] header button,
+[data-model-theme="universal"] aside button,[data-model-theme="maryana"] aside button{color:#bfdbfe}
+[data-model-theme="universal"] header button:hover,[data-model-theme="maryana"] header button:hover,
+[data-model-theme="universal"] aside button:hover,[data-model-theme="maryana"] aside button:hover{background:rgba(37,99,235,.25)!important;color:#eff6ff;box-shadow:0 0 12px rgba(59,130,246,.6)}
+[data-model-theme="universal"] header span,[data-model-theme="maryana"] header span{color:#dbeafe!important}
+/* Messages keep their original surface (slightly translucent so the blue
+   background / code rain shows faintly behind, text stays original). */
+[data-model-theme="universal"] .chat-surface,[data-model-theme="maryana"] .chat-surface{background:rgba(255,255,255,.92)}
+.dark [data-model-theme="universal"] .chat-surface,.dark [data-model-theme="maryana"] .chat-surface{background:rgba(9,9,11,.92)}

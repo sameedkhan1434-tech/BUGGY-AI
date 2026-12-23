@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Eraser,
+  EyeOff,
   Menu,
   Moon,
   PanelLeftOpen,
@@ -153,6 +154,8 @@ export default function App() {
   const [confirmClearChat, setConfirmClearChat] = useState(false);
   const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [composerFocusNonce, setComposerFocusNonce] = useState(0);
+  const [incognito, setIncognito] = useState(false);
+  const [incognitoIds, setIncognitoIds] = useState<ReadonlySet<string>>(new Set());
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -207,10 +210,10 @@ export default function App() {
     void checkHealth();
   }, [checkHealth]);
 
-  // Persist conversations
+  // Persist conversations (incognito chats are temporary: never saved)
   useEffect(() => {
-    saveConversations(conversations);
-  }, [conversations]);
+    saveConversations(conversations.filter((c) => !incognitoIds.has(c.id)));
+  }, [conversations, incognitoIds]);
 
   // Persist & apply theme
   useEffect(() => {
@@ -699,6 +702,9 @@ export default function App() {
         historyForApi = [userMessage];
         isFirstExchange = true;
 
+        if (incognito) {
+          setIncognitoIds((prev) => new Set(prev).add(newConv.id));
+        }
         setConversations((prev) => [newConv, ...prev]);
         setActiveConversationId(newConv.id);
       } else {
@@ -745,6 +751,7 @@ export default function App() {
       activeConversationId,
       attachments,
       conversations,
+      incognito,
       input,
       isStreaming,
       scrollToBottom,
@@ -809,10 +816,14 @@ export default function App() {
     stopSpeech();
     setConfirmClearChat(false);
     setBannerError(null);
+    if (incognito) {
+      setConversations((prev) => prev.filter((c) => !incognitoIds.has(c.id)));
+      setIncognitoIds(new Set());
+    }
     setActiveConversationId(null);
     setInput('');
     setAttachments([]);
-  }, [isStreaming, stopSpeech]);
+  }, [incognito, incognitoIds, isStreaming, stopSpeech]);
 
   const handleClearConversation = useCallback(() => {
     if (!activeConversation) return;
@@ -848,6 +859,26 @@ export default function App() {
     [activeConversationId, isStreaming, stopSpeech],
   );
 
+  const handleToggleIncognito = useCallback(() => {
+    if (isStreaming) {
+      abortControllerRef.current?.abort();
+    }
+    stopSpeech();
+    setConfirmClearChat(false);
+    setBannerError(null);
+    setInput('');
+    setAttachments([]);
+    setActiveConversationId(null);
+    if (incognito) {
+      // Leaving incognito deletes the temporary chats for good.
+      setConversations((prev) => prev.filter((c) => !incognitoIds.has(c.id)));
+      setIncognitoIds(new Set());
+      setIncognito(false);
+    } else {
+      setIncognito(true);
+    }
+  }, [incognito, incognitoIds, isStreaming, stopSpeech]);
+
   const hasMessages = Boolean(activeConversation && activeConversation.messages.length > 0);
 
   const modelTheme = selectedModel === 'gemini-3.1-flash-lite' ? 'maryana' : selectedModel === 'gemini-3.6-flash' ? 'universal' : 'default';
@@ -855,12 +886,17 @@ export default function App() {
     <div data-model-theme={modelTheme} className="relative flex h-dvh w-full overflow-hidden bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
       {modelTheme === 'maryana' && <CodeRain />}
       <Sidebar
-        conversations={conversations}
+        conversations={conversations.filter((c) => !incognitoIds.has(c.id))}
         activeConversationId={activeConversationId}
         theme={theme}
         isDesktopCollapsed={isDesktopCollapsed}
         isMobileOpen={isMobileSidebarOpen}
         onSelectConversation={(id) => {
+          if (incognito) {
+            setConversations((prev) => prev.filter((c) => !incognitoIds.has(c.id)));
+            setIncognitoIds(new Set());
+            setIncognito(false);
+          }
           if (isStreaming) abortControllerRef.current?.abort();
           stopSpeech();
           setConfirmClearChat(false);
@@ -912,12 +948,27 @@ export default function App() {
                 />
               )}
               <span className="truncate font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                {activeConversation ? activeConversation.title : 'BUGGY AI'}
+                {incognito ? 'Incognito chat' : activeConversation ? activeConversation.title : 'BUGGY AI'}
               </span>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={handleToggleIncognito}
+              aria-pressed={incognito}
+              aria-label={incognito ? 'Turn incognito off' : 'Turn incognito on'}
+              title={incognito ? 'Incognito on — chat is not saved. Tap to turn off' : 'Incognito — temporary chat, not saved'}
+              className={
+                incognito
+                  ? 'flex min-h-[40px] items-center gap-1.5 rounded-xl bg-zinc-900 px-2.5 text-xs font-medium text-white transition-colors hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300'
+                  : 'flex min-h-[40px] items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+              }
+            >
+              <EyeOff className="h-4 w-4" />
+              <span className="hidden sm:inline">Incognito</span>
+            </button>
             {hasMessages && (
               confirmClearChat ? (
                 <div className="flex items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-900">
@@ -979,7 +1030,7 @@ export default function App() {
         <main
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex flex-1 flex-col overflow-y-auto scroll-pb-[180px] sm:scroll-pb-10"
+          className="chat-surface flex flex-1 flex-col overflow-y-auto scroll-pb-[180px] sm:scroll-pb-10"
         >
           {!hasMessages ? (
             <WelcomeScreen
